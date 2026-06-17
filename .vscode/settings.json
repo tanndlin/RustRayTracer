@@ -5,7 +5,7 @@
                 {
                     "name": "Run",
                     "commands": [
-                        "nodemon -e rs,tan -x \"cargo run\""
+                        "nodemon -e rs,tan -x \"cargo run -r -- -s 10\""
                     ]
                 },
                 {

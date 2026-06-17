@@ -10,10 +10,13 @@ pub struct GltfData {
     pub nodes: Vec<Node>,
     pub materials: Vec<Material>,
     pub meshes: Vec<Mesh>,
+    #[serde(default)]
     pub textures: Vec<TextureElement>,
+    #[serde(default)]
     pub images: Vec<Image>,
     pub accessors: Vec<Accessor>,
     pub buffer_views: Vec<BufferView>,
+    #[serde(default)]
     pub samplers: Vec<Sampler>,
     pub buffers: Vec<Buffer>,
 }
