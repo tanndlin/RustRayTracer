@@ -29,7 +29,7 @@ fn main() {
     let (mut objects, materials) = parse_glb("objs/Cube/cube.glb", 0);
 
     objects[0].scale(&Vec3::new(10.0, 10.0, 10.0));
-    // objects[0].translate(&Vec3::new(-30.0, -5.0, 0.0));
+    objects[0].subdivide(1);
 
     let camera = Camera::new(
         16.0 / 9.0,

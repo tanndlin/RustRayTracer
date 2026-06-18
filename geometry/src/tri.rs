@@ -67,6 +67,18 @@ impl Tri {
         }
     }
 
+    pub(crate) fn positions(&self) -> [Point; 3] {
+        [self.v0, self.v1, self.v2]
+    }
+
+    pub(crate) fn tangents(&self) -> Option<[[f32; 4]; 3]> {
+        self.tangents
+    }
+
+    pub(crate) fn material_index(&self) -> Option<usize> {
+        self.material_index
+    }
+
     fn recompute_derived(&mut self) {
         self.edge_ab = self.v1 - self.v0;
         self.edge_ac = self.v2 - self.v0;

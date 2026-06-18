@@ -5,6 +5,7 @@ use crate::{
     aabb::AABB,
     bounds::Bounds,
     hittable::{Hittable, HittableType},
+    subdivide::butterfly_subdivide,
     tri::Tri,
 };
 
@@ -146,5 +147,24 @@ impl Hittable for Mesh {
 
     fn rotate(&mut self, axis: &Vec3, angle_rad: f32) {
         self.aabb.rotate(axis, angle_rad);
+    }
+
+    fn subdivide(&mut self, depth: u32) {
+        let old_aabb = std::mem::replace(&mut self.aabb, AABB::new(Vec::new()));
+
+        let mut tris: Vec<Tri> = old_aabb
+            .into_children()
+            .into_iter()
+            .map(|child| match child {
+                HittableType::Tri(tri) => tri,
+                _ => panic!("Mesh subdivision only supports triangle children"),
+            })
+            .collect();
+
+        for _ in 0..depth {
+            tris = butterfly_subdivide(&tris);
+        }
+
+        self.aabb = AABB::new(tris.into_iter().map(HittableType::Tri).collect());
     }
 }

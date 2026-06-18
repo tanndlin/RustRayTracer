@@ -5,6 +5,7 @@ mod instance;
 mod mesh;
 mod parent;
 mod sphere;
+mod subdivide;
 mod transpose;
 mod tri;
 

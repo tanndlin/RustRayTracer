@@ -15,6 +15,7 @@ pub trait Hittable {
     fn debug_hit_count(&self, _ray: &Ray, _interval: &Interval) -> u32 {
         0
     }
+    fn subdivide(&mut self, _depth: u32) {}
 }
 
 #[derive(Debug)]
@@ -84,6 +85,15 @@ impl Hittable for HittableType {
             HittableType::Mesh(mesh) => mesh.debug_hit_count(ray, interval),
             HittableType::Instance(instance) => instance.debug_hit_count(ray, interval),
             HittableType::Parent(parent) => parent.debug_hit_count(ray, interval),
+        }
+    }
+
+    fn subdivide(&mut self, depth: u32) {
+        match self {
+            HittableType::Sphere(_) | HittableType::Tri(_) => {}
+            HittableType::Mesh(mesh) => mesh.subdivide(depth),
+            HittableType::Instance(instance) => instance.subdivide(depth),
+            HittableType::Parent(parent) => parent.subdivide(depth),
         }
     }
 }

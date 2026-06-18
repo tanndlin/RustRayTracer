@@ -106,6 +106,30 @@ impl AABB {
             AABBType::Leaf(children) => children.len(),
         }
     }
+
+    pub fn get_children(&self) -> Vec<&HittableType> {
+        // Returns a slice of the children hittables if this AABB is a leaf, otherwise returns an empty slice.
+        match &self.aabb_type {
+            AABBType::Recursive(r) => r
+                .left
+                .get_children()
+                .into_iter()
+                .chain(r.right.get_children())
+                .collect(),
+            AABBType::Leaf(children) => children.iter().collect(),
+        }
+    }
+
+    pub fn into_children(self) -> Vec<HittableType> {
+        match self.aabb_type {
+            AABBType::Recursive(r) => {
+                let mut children = r.left.into_children();
+                children.append(&mut r.right.into_children());
+                children
+            }
+            AABBType::Leaf(children) => children,
+        }
+    }
 }
 
 impl Hittable for AABB {
