@@ -32,13 +32,13 @@ impl Camera {
         materials: Vec<MaterialType>,
         use_background_gradient: bool,
         debug_aabb: bool,
+        look_from: Point,
+        look_at: Point,
+        fov: u8,
     ) -> Self {
         let image_height = (image_width as f32 / aspect_ratio) as u32;
 
-        let look_from = Point::new(25.0, 20.0, -50.0);
-        let look_at = Point::new(0.0, 0.0, 0.0);
         let up = Vec3::new(0.0, 1.0, 0.0).normalize();
-        let fov = 35;
 
         let theta = degrees_to_radians(fov);
         let h = f32::tan(theta / 2.0);

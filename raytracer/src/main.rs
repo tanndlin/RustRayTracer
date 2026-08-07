@@ -31,6 +31,15 @@ fn main() {
     objects[0].scale(&Vec3::new(10.0, 10.0, 10.0));
     objects[0].subdivide(1);
 
+    let bounds = objects[0].get_bounds();
+    let look_at = (bounds.min + bounds.max) * 0.5;
+    let radius = (bounds.max - bounds.min).length() * 0.5;
+
+    let fov_deg = 35.0_f32;
+    let distance = radius / (fov_deg.to_radians() / 2.0).tan() * 0.5;
+    let direction = Vec3::new(25.0, 20.0, -50.0).normalize();
+    let look_from = look_at + direction * distance;
+
     let camera = Camera::new(
         16.0 / 9.0,
         1000,
@@ -38,6 +47,9 @@ fn main() {
         materials,
         true,
         args.debug_aabb,
+        look_from,
+        look_at,
+        fov_deg as u8,
     );
     println!("Rendering...");
 
