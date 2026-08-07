@@ -6,7 +6,7 @@
 
 use clap::Parser;
 use geometry::Hittable;
-use parser::parse_glb;
+use parser::parse_gltf;
 use util::Vec3;
 
 use crate::camera::Camera;
@@ -26,10 +26,9 @@ pub struct Args {
 fn main() {
     let args = Args::parse();
 
-    let (mut objects, materials) = parse_glb("objs/Cube/cube.glb", 0);
-
-    objects[0].scale(&Vec3::new(10.0, 10.0, 10.0));
-    objects[0].subdivide(1);
+    let (mut objects, materials) = parse_gltf("objs/M4/scene.gltf", 0);
+    objects[0].scale(&Vec3::new(100.0, 100.0, 100.0));
+    objects[0].rotate(&Vec3::new(0.0, 0.0, 1.0), 45.0_f32.to_radians());
 
     let bounds = objects[0].get_bounds();
     let look_at = (bounds.min + bounds.max) * 0.5;
