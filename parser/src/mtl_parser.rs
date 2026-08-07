@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use material::{LambertianBase, Material, MaterialType, Texture};
 use util::{Color, Vec3};
 
@@ -78,9 +80,10 @@ pub fn parse_mtl(path: &str) -> Vec<MaterialType> {
                 {
                     match last {
                         MaterialType::Lambertian(mat) => {
-                            let mut new_mat = LambertianBase::<Texture, Texture>::from(mat);
+                            let mut new_mat =
+                                LambertianBase::<Arc<Texture>, Arc<Texture>>::from(mat);
                             new_mat.name = name;
-                            new_mat.albedo = albedo;
+                            new_mat.albedo = albedo.into();
                             materials.push(MaterialType::TextureLambertian(new_mat));
                         }
                         other => {

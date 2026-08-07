@@ -860,6 +860,7 @@ dependencies = [
  "gltf",
  "image",
  "material",
+ "rayon",
  "serde_json",
  "util",
 ]

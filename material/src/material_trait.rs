@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use util::{Color, HitResult, Ray};
 
 use crate::{
@@ -13,7 +15,7 @@ pub trait Material: Send + Sync {
 #[derive(Debug)]
 pub enum MaterialType {
     Lambertian(LambertianBase<Color, Color>),
-    TextureLambertian(LambertianBase<Texture, Texture>),
+    TextureLambertian(LambertianBase<Arc<Texture>, Arc<Texture>>),
     Emissive(Emissive),
     Dielectric(Dielectric),
 }

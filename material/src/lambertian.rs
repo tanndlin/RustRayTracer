@@ -1,8 +1,8 @@
 use rand::RngExt;
-
-use util::{Color, HitResult, Ray, THREAD_RNG, Unnormalized, Vec3};
+use std::sync::Arc;
 
 use crate::{material_trait::Material, texture::Texture};
+use util::{Color, HitResult, Ray, THREAD_RNG, Unnormalized, Vec3};
 
 pub trait Albedo {
     fn sample(&self, hit: &HitResult) -> Color;
@@ -14,7 +14,7 @@ impl Albedo for Color {
     }
 }
 
-impl Albedo for Texture {
+impl Albedo for Arc<Texture> {
     #[allow(clippy::cast_sign_loss, clippy::cast_precision_loss)]
     fn sample(&self, hit: &HitResult) -> Color {
         let x = (hit.u * self.width as f32) as usize % self.width;
@@ -27,7 +27,7 @@ impl Albedo for Texture {
 pub struct LambertianBase<TAlbedo, TORM> {
     pub name: String,
     pub albedo: TAlbedo,
-    pub normal_texture: Option<Texture>,
+    pub normal_texture: Option<Arc<Texture>>,
     pub orm: TORM,
     pub alpha: f32,
 }
@@ -107,24 +107,24 @@ impl<TAlbedo: Albedo + Sync + Send, TORM: Albedo + Sync + Send> Material
     }
 }
 
-impl From<LambertianBase<Color, Color>> for LambertianBase<Texture, Texture> {
+impl From<LambertianBase<Color, Color>> for LambertianBase<Arc<Texture>, Arc<Texture>> {
     fn from(base: LambertianBase<Color, Color>) -> Self {
         let pixels = vec![base.albedo];
         let orm = vec![base.orm];
 
         Self {
             name: base.name,
-            albedo: Texture {
+            albedo: Arc::new(Texture {
                 data: pixels,
                 width: 1,
                 height: 1,
-            },
+            }),
             normal_texture: None,
-            orm: Texture {
+            orm: Arc::new(Texture {
                 data: orm,
                 width: 1,
                 height: 1,
-            },
+            }),
             alpha: base.alpha,
         }
     }

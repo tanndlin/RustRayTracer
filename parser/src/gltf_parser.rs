@@ -3,6 +3,7 @@ use std::{fs::read_to_string, path::Path, sync::Arc};
 use geometry::{HittableType, Instance, Parent};
 use gltf::{GltfData, Material, Node, PbrMetallicRoughness};
 use material::{Dielectric, LambertianBase, MaterialType, Texture};
+use rayon::iter::{IntoParallelIterator, ParallelIterator};
 use util::Vec3;
 
 use crate::glb::glb_parser::load_texture;
@@ -91,18 +92,23 @@ fn parse_materials(
 ) -> Vec<MaterialType> {
     let materials_data = std::mem::take(&mut gltf_data.materials);
 
+    print!("Loading {} textures", gltf_data.textures.len());
+    std::io::Write::flush(&mut std::io::stdout()).unwrap();
+
+    let textures = (0..gltf_data.textures.len())
+        .into_par_iter()
+        .map(|tex_index| load_texture(binary_chunk, &gltf_data, tex_index, base_path))
+        .map(Arc::new)
+        .collect::<Vec<_>>();
+    println!("\rLoaded {} textures", textures.len());
+
     materials_data
         .into_iter()
-        .map(|mat| build_material(mat, &gltf_data, binary_chunk, base_path))
+        .map(|mat| build_material(mat, &textures))
         .collect()
 }
 
-fn build_material(
-    mat: Material,
-    gltf_data: &GltfData,
-    binary_chunk: &[&[u8]],
-    base_path: &Path,
-) -> MaterialType {
+fn build_material(mat: Material, textures: &[Arc<Texture>]) -> MaterialType {
     let Material {
         name,
         normal_texture,
@@ -111,8 +117,7 @@ fn build_material(
         ..
     } = mat;
     let pbr = pbr.unwrap();
-    let load = |index| load_texture(binary_chunk, gltf_data, index, base_path);
-    let normal_texture = normal_texture.map(|tex| load(tex.index));
+    let normal_texture = normal_texture.map(|tex| textures[tex.index].clone());
 
     if let Some(transmission_factor) = extensions.transmission.map(|t| t.transmission_factor) {
         return build_dielectric(
@@ -124,9 +129,13 @@ fn build_material(
     }
 
     match pbr.base_color_texture {
-        Some(ref tex) => {
-            build_textured_lambertian(name, &pbr, load(tex.index), normal_texture, load)
-        }
+        Some(ref tex) => build_textured_lambertian(
+            name,
+            &pbr,
+            textures[tex.index].clone(),
+            normal_texture,
+            textures,
+        ),
         None => build_solid_lambertian(name, &pbr, normal_texture),
     }
 }
@@ -154,22 +163,22 @@ fn build_dielectric(
 fn build_textured_lambertian(
     name: String,
     pbr: &PbrMetallicRoughness,
-    albedo: Texture,
-    normal_texture: Option<Texture>,
-    load: impl Fn(usize) -> Texture,
+    albedo: Arc<Texture>,
+    normal_texture: Option<Arc<Texture>>,
+    textures: &[Arc<Texture>],
 ) -> MaterialType {
     let roughness_texture = pbr
         .metallic_roughness_texture
         .as_ref()
-        .map(|tex| load(tex.index));
+        .map(|tex| textures[tex.index].clone());
 
     let roughness = roughness_texture.unwrap_or_else(|| {
         let r = pbr.roughness_factor.map_or(0.8, |r| r as f32);
-        Texture {
+        Arc::new(Texture {
             data: albedo.data.iter().map(|_| Vec3::new(0.0, r, 0.0)).collect(),
             width: albedo.width,
             height: albedo.height,
-        }
+        })
     });
 
     MaterialType::TextureLambertian(LambertianBase {
@@ -184,7 +193,7 @@ fn build_textured_lambertian(
 fn build_solid_lambertian(
     name: String,
     pbr: &PbrMetallicRoughness,
-    normal_texture: Option<Texture>,
+    normal_texture: Option<Arc<Texture>>,
 ) -> MaterialType {
     let rgba = pbr
         .base_color_factor
