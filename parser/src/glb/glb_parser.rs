@@ -3,7 +3,6 @@ use std::{io::Read, path::Path};
 use geometry::HittableType;
 use gltf::{GltfData, MimeType};
 use material::{MaterialType, Texture};
-use util::Color;
 
 use crate::{
     glb::types::{Chunk, ChunkType, GlbHeader},
@@ -115,28 +114,18 @@ pub fn load_texture(
     let image = match mime_type {
         MimeType::ImagePng => image::load_from_memory_with_format(&data, image::ImageFormat::Png)
             .expect("Failed to load PNG texture")
-            .to_rgba8(),
+            .to_rgb8(),
         MimeType::ImageJpeg => image::load_from_memory_with_format(&data, image::ImageFormat::Jpeg)
             .expect("Failed to load JPEG texture")
-            .to_rgba8(),
+            .to_rgb8(),
     };
 
     let width = image.width() as usize;
     let height = image.height() as usize;
-    let pixels = image
-        .into_raw()
-        .chunks(4)
-        .map(|rgba| {
-            Color::new(
-                f32::from(rgba[0]) / 255.0,
-                f32::from(rgba[1]) / 255.0,
-                f32::from(rgba[2]) / 255.0,
-            )
-        })
-        .collect();
+    let data = image.into_raw();
 
     Texture {
-        data: pixels,
+        data,
         width,
         height,
     }

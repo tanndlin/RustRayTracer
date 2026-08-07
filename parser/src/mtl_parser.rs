@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use material::{LambertianBase, Material, MaterialType, Texture};
-use util::{Color, Vec3};
+use util::Vec3;
 
 #[allow(dead_code)]
 pub fn parse_mtl(path: &str) -> Vec<MaterialType> {
@@ -58,19 +58,8 @@ pub fn parse_mtl(path: &str) -> Vec<MaterialType> {
                     .to_rgb8();
 
                 let (width, height) = image.dimensions();
-                let pixels: Vec<Color> = image
-                    .pixels()
-                    .map(|p| {
-                        Color::new(
-                            f32::from(p[0]) / 255.0,
-                            f32::from(p[1]) / 255.0,
-                            f32::from(p[2]) / 255.0,
-                        )
-                    })
-                    .collect();
-
                 let albedo = Texture {
-                    data: pixels,
+                    data: image.into_raw(),
                     width: width as usize,
                     height: height as usize,
                 };

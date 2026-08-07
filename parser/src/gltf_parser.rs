@@ -174,11 +174,7 @@ fn build_textured_lambertian(
 
     let roughness = roughness_texture.unwrap_or_else(|| {
         let r = pbr.roughness_factor.map_or(0.8, |r| r as f32);
-        Arc::new(Texture {
-            data: albedo.data.iter().map(|_| Vec3::new(0.0, r, 0.0)).collect(),
-            width: albedo.width,
-            height: albedo.height,
-        })
+        Arc::new(Texture::solid(Vec3::new(0.0, r, 0.0), 1, 1))
     });
 
     MaterialType::TextureLambertian(LambertianBase {

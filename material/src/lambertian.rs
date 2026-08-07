@@ -19,7 +19,7 @@ impl Albedo for Arc<Texture> {
     fn sample(&self, hit: &HitResult) -> Color {
         let x = (hit.u * self.width as f32) as usize % self.width;
         let y = (hit.v * self.height as f32) as usize % self.height;
-        self.data[y * self.width + x]
+        self.get(x, y)
     }
 }
 
@@ -109,22 +109,11 @@ impl<TAlbedo: Albedo + Sync + Send, TORM: Albedo + Sync + Send> Material
 
 impl From<LambertianBase<Color, Color>> for LambertianBase<Arc<Texture>, Arc<Texture>> {
     fn from(base: LambertianBase<Color, Color>) -> Self {
-        let pixels = vec![base.albedo];
-        let orm = vec![base.orm];
-
         Self {
             name: base.name,
-            albedo: Arc::new(Texture {
-                data: pixels,
-                width: 1,
-                height: 1,
-            }),
+            albedo: Arc::new(Texture::solid(base.albedo, 1, 1)),
             normal_texture: None,
-            orm: Arc::new(Texture {
-                data: orm,
-                width: 1,
-                height: 1,
-            }),
+            orm: Arc::new(Texture::solid(base.orm, 1, 1)),
             alpha: base.alpha,
         }
     }
