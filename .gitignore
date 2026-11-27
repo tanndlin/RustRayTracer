@@ -3,3 +3,4 @@
 *.svg
 profile.json.gz
 debug_gltf_*.json
+!objs/**/*.png
