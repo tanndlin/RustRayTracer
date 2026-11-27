@@ -1131,6 +1131,7 @@ dependencies = [
  "indicatif",
  "material",
  "parser",
+ "rand 0.10.1",
  "rayon",
  "util",
 ]

@@ -5,7 +5,8 @@ const TILE_SIZE: u32 = 16;
 
 use geometry::{AABB, Hittable, HittableType};
 use material::{LambertianBase, Material, MaterialType};
-use util::{Color, Interval, Point, Ray, Unnormalized, Vec3};
+use rand::RngExt;
+use util::{Color, Interval, Point, Ray, THREAD_RNG, Unnormalized, Vec3};
 
 use crate::progress::make_progress_bar;
 
@@ -135,7 +136,12 @@ impl Camera {
             let ray_dir = (pixel_center - self.look_from).normalize();
             let mut color = Color::zero();
             for _ in 0..self.samples_per_pixel {
-                let ray = Ray::new(self.look_from, ray_dir);
+                let (dx, dy) = THREAD_RNG.with(|rng| {
+                    let mut rng = rng.borrow_mut();
+                    (rng.random::<f32>() - 0.5, rng.random::<f32>() - 0.5)
+                });
+                let sample_point = pixel_center + self.pixel_delta_u * dx + self.pixel_delta_v * dy;
+                let ray = Ray::new(self.look_from, (sample_point - self.look_from).normalize());
                 color = color + self.ray_color(ray, objects);
             }
             let mut color = color / self.samples_per_pixel as f32;
