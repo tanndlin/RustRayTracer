@@ -10,3 +10,4 @@ workspace = true
 util = { path = "../util" }
 
 rand = "0.10.1"
+enum_dispatch = "0.3.13"
