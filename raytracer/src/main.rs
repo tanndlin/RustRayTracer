@@ -19,6 +19,9 @@ mod progress;
 pub struct Args {
     #[arg(short, long, default_value = "10")]
     pub samples: u32,
+    /// Output image width in pixels (height follows 16:9)
+    #[arg(short, long, default_value = "1000")]
+    pub width: u32,
     #[arg(long, default_value = "false")]
     pub debug_aabb: bool,
 }
@@ -41,7 +44,7 @@ fn main() {
 
     let camera = Camera::new(
         16.0 / 9.0,
-        1000,
+        args.width,
         args.samples,
         materials,
         true,
