@@ -1,10 +1,11 @@
-use std::sync::Arc;
+use std::{path::Path, sync::Arc};
 
 use material::{LambertianBase, Material, MaterialType, Texture};
 use util::Vec3;
 
 #[allow(dead_code)]
-pub fn parse_mtl(path: &str) -> Vec<MaterialType> {
+pub fn parse_mtl(path: impl AsRef<Path>) -> Vec<MaterialType> {
+    let path = path.as_ref();
     let file = std::fs::read_to_string(path).expect("Failed to read .mtl file");
 
     let mut materials = vec![];
@@ -46,11 +47,7 @@ pub fn parse_mtl(path: &str) -> Vec<MaterialType> {
             }
             "map_Kd" => {
                 let file_name = parts.get(1).expect("Material missing file name");
-                let path = std::path::Path::new(path);
-                let file_name = path
-                    .parent()
-                    .unwrap_or(std::path::Path::new(""))
-                    .join(file_name);
+                let file_name = path.parent().unwrap_or(Path::new("")).join(file_name);
                 println!("Loading texture: {}", file_name.display());
 
                 let image = image::open(&file_name)

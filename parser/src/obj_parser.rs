@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use geometry::{HittableType, Mesh, Tri};
 use material::{LambertianBase, Material, MaterialType};
 use util::{Normalized, Point, Vec3};
@@ -5,7 +7,8 @@ use util::{Normalized, Point, Vec3};
 use crate::mtl_parser::parse_mtl;
 
 #[allow(dead_code, clippy::too_many_lines)]
-pub fn parse_obj(path: &str) -> (Vec<HittableType>, Vec<MaterialType>) {
+pub fn parse_obj(path: impl AsRef<Path>) -> (Vec<HittableType>, Vec<MaterialType>) {
+    let path = path.as_ref();
     let file = std::fs::read_to_string(path).expect("Failed to read .obj file");
     let mut vertices: Vec<Point> = vec![];
     let mut v_normals: Vec<Vec3<Normalized>> = vec![];
@@ -30,11 +33,8 @@ pub fn parse_obj(path: &str) -> (Vec<HittableType>, Vec<MaterialType>) {
         match parts[0] {
             "mtllib" => {
                 let mtl_file = parts.get(1).unwrap_or(&"");
-                let mtl_path = std::path::Path::new(path)
-                    .parent()
-                    .unwrap_or(std::path::Path::new(""))
-                    .join(mtl_file);
-                materials = parse_mtl(mtl_path.to_str().unwrap_or(""));
+                let mtl_path = path.parent().unwrap_or(Path::new("")).join(mtl_file);
+                materials = parse_mtl(&mtl_path);
             }
             "usemtl" => {
                 let mtl_name = parts.get(1).unwrap_or(&"default");

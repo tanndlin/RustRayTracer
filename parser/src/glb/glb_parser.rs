@@ -9,10 +9,14 @@ use crate::{
     gltf_parser::assemble_scene,
 };
 
-pub fn parse_glb(path: &str, mat_offset: usize) -> (Vec<HittableType>, Vec<MaterialType>) {
+pub fn parse_glb(
+    path: impl AsRef<Path>,
+    mat_offset: usize,
+) -> (Vec<HittableType>, Vec<MaterialType>) {
+    let path = path.as_ref();
     let mut buffer = vec![];
     // Print the absolute path of the file being read
-    let abs_path = std::fs::canonicalize(path).unwrap_or_else(|_| std::path::PathBuf::from(path));
+    let abs_path = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     println!("Reading GLB file from path: {}", abs_path.display());
 
     std::fs::File::open(path)
@@ -23,7 +27,10 @@ pub fn parse_glb(path: &str, mat_offset: usize) -> (Vec<HittableType>, Vec<Mater
     let GlbHeader { version, length } = GlbHeader::from(&buffer[0..12].try_into().unwrap());
     assert!(version == 2, "Unsupported GLB version: {version}");
 
-    println!("Paring GLB version {version} file {path}. Size: {length} bytes");
+    println!(
+        "Paring GLB version {version} file {}. Size: {length} bytes",
+        path.display()
+    );
 
     let mut chunks = vec![];
     let mut offset = 12;
