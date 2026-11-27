@@ -188,7 +188,7 @@ impl Camera {
             } else {
                 // Background gradient
                 if self.use_background_gradient {
-                    let t = 0.5 * (ray.dir.y + 1.0);
+                    let t = f32::midpoint(ray.dir.y, 1.0);
                     return attenuation
                         * (Color::new(1.0 - t, 1.0 - t, 1.0 - t) + Color::new(0.5, 0.7, 1.0) * t);
                 }
