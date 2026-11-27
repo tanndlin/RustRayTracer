@@ -9,7 +9,7 @@ use geometry::Hittable;
 use parser::parse_gltf;
 use util::Vec3;
 
-use crate::camera::Camera;
+use crate::camera::{Camera, CameraSettings};
 
 mod camera;
 mod progress;
@@ -43,15 +43,17 @@ fn main() {
     let look_from = look_at + direction * distance;
 
     let camera = Camera::new(
-        16.0 / 9.0,
-        args.width,
-        args.samples,
+        CameraSettings {
+            aspect_ratio: 16.0 / 9.0,
+            image_width: args.width,
+            samples_per_pixel: args.samples,
+            use_background_gradient: true,
+            debug_aabb: args.debug_aabb,
+            look_from,
+            look_at,
+            fov: fov_deg as u8,
+        },
         materials,
-        true,
-        args.debug_aabb,
-        look_from,
-        look_at,
-        fov_deg as u8,
     );
     println!("Rendering...");
 

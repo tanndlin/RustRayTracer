@@ -25,18 +25,31 @@ pub struct Camera {
     pub debug_aabb: bool,
 }
 
+#[derive(Clone, Copy)]
+pub struct CameraSettings {
+    pub aspect_ratio: f32,
+    pub image_width: u32,
+    pub samples_per_pixel: u32,
+    pub use_background_gradient: bool,
+    pub debug_aabb: bool,
+    pub look_from: Point,
+    pub look_at: Point,
+    pub fov: u8,
+}
+
 impl Camera {
-    pub fn new(
-        aspect_ratio: f32,
-        image_width: u32,
-        samples_per_pixel: u32,
-        materials: Vec<MaterialType>,
-        use_background_gradient: bool,
-        debug_aabb: bool,
-        look_from: Point,
-        look_at: Point,
-        fov: u8,
-    ) -> Self {
+    pub fn new(settings: CameraSettings, materials: Vec<MaterialType>) -> Self {
+        let CameraSettings {
+            aspect_ratio,
+            image_width,
+            samples_per_pixel,
+            use_background_gradient,
+            debug_aabb,
+            look_from,
+            look_at,
+            fov,
+        } = settings;
+
         let image_height = (image_width as f32 / aspect_ratio) as u32;
 
         let up = Vec3::new(0.0, 1.0, 0.0).normalize();
