@@ -124,21 +124,20 @@ impl Hittable for Tri {
             return None;
         }
 
-        let interpolated_normal = match self.normals {
+        // Check the interpolated normal before normalizing, since normalize() maps
+        // degenerate input to +X instead of failing. Opposing vertex normals can cancel out.
+        let mut normal = match self.normals {
             Some((n0, n1, n2)) => {
                 let w = 1.0 - bary_u - bary_v;
-                let normal = n0 * w + n1 * bary_u + n2 * bary_v;
-                normal.normalize()
+                let interpolated = n0 * w + n1 * bary_u + n2 * bary_v;
+                if interpolated.is_finite() && interpolated.length_squared() > 1e-8 {
+                    interpolated.normalize()
+                } else {
+                    self.face_normal.normalize()
+                }
             }
             None => self.face_normal.normalize(),
         };
-
-        let mut normal =
-            if !interpolated_normal.is_finite() || interpolated_normal.length_squared() < 1e-6 {
-                self.face_normal.normalize()
-            } else {
-                interpolated_normal
-            };
 
         if determinant < 0.0 {
             normal = -normal;
