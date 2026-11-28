@@ -6,7 +6,9 @@ use crate::{
 pub struct Ray {
     pub origin: Vec3,
     pub dir: Vec3<Normalized>,
-    pub inv_dir: Vec3<Normalized>,
+    /// Component-wise `1 / dir`, used by the slab test. Not normalized: slab distances
+    /// must stay in the same units as `t`.
+    pub inv_dir: Vec3,
 }
 
 impl Ray {
@@ -14,7 +16,7 @@ impl Ray {
         Self {
             origin,
             dir,
-            inv_dir: dir.invert().normalize(),
+            inv_dir: dir.invert(),
         }
     }
 
