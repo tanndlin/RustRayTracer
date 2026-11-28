@@ -78,8 +78,8 @@ impl Camera {
         let viewport_upper_left = look_from - w - viewport_u * 0.5 - viewport_v * 0.5;
 
         // Calculate the horizontal and vertical delta vectors to the next pixel.
-        let pixel_delta_u = viewport_u * 1.0 / image_width as f32;
-        let pixel_delta_v = viewport_v * 1.0 / image_height as f32;
+        let pixel_delta_u = viewport_u / image_width as f32;
+        let pixel_delta_v = viewport_v / image_height as f32;
         let pixel00_loc = viewport_upper_left + pixel_delta_u * 0.5 + pixel_delta_v * 0.5;
 
         let total_pixels = image_width * image_height;
