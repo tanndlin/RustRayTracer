@@ -9,10 +9,8 @@ use util::{
 use crate::{
     bounds::Bounds,
     hittable::{Hittable, HittableType},
-    transpose::{
-        decompose_trs, mat3_inverse_transpose, mat4_inverse, mat4_transform_dir,
-        mat4_transform_point, transform_bounds_with_matrix, trs_matrix,
-    },
+    transform::Transform,
+    transpose::{decompose_trs, trs_matrix},
 };
 
 #[derive(Debug)]
@@ -22,9 +20,7 @@ pub struct Instance {
     pub translation: Option<Vec3>,
     pub rotation: Option<[f32; 4]>,
     pub scale: Vec3,
-    pub world_to_object: [[f64; 4]; 4], // inverse TRS
-    pub object_to_world: [[f64; 4]; 4], // TRS
-    normal_matrix: [[f64; 4]; 4],
+    transform: Transform,
     bounds: Bounds, // World Space
     pub base: Arc<HittableType>,
 }
@@ -53,18 +49,15 @@ impl Instance {
                 trs_matrix(translation, rotation, scale),
             )
         };
-        let world_to_object = mat4_inverse(object_to_world);
-        let normal_matrix = mat3_inverse_transpose(object_to_world);
+        let transform = Transform::new(object_to_world);
 
         Self {
             name,
             translation,
             rotation,
             scale,
-            object_to_world,
-            world_to_object,
-            normal_matrix,
-            bounds: transform_bounds_with_matrix(base.get_bounds(), object_to_world),
+            transform,
+            bounds: transform.bounds_to_world(base.get_bounds()),
             base,
         }
     }
@@ -75,39 +68,16 @@ impl Hittable for Instance {
         if self.get_bounds().hit(ray, interval).is_none() {
             return 0;
         }
-        let origin = mat4_transform_point(self.world_to_object, ray.origin);
-        let dir_transformed = mat4_transform_dir(self.world_to_object, &ray.dir);
-        let dir_length = dir_transformed.length();
-        let transformed_ray = Ray::new(origin, dir_transformed.normalize());
-        let transformed_interval = Interval {
-            min: interval.min * dir_length,
-            max: interval.max * dir_length,
-        };
-        self.base
-            .debug_hit_count(&transformed_ray, &transformed_interval)
+        let local = self.transform.ray_to_object(ray, interval);
+        self.base.debug_hit_count(&local.ray, &local.interval)
     }
 
     fn hit(&self, ray: &Ray, interval: &Interval) -> Option<HitResult> {
         self.get_bounds().hit(ray, interval)?;
 
-        let origin = mat4_transform_point(self.world_to_object, ray.origin);
-        let dir_transformed = mat4_transform_dir(self.world_to_object, &ray.dir);
-        let dir_length = dir_transformed.length();
-
-        let transformed_ray = Ray::new(origin, dir_transformed.normalize());
-        let transformed_interval = Interval {
-            min: interval.min * dir_length,
-            max: interval.max * dir_length,
-        };
-
-        let mut hit = self.base.hit(&transformed_ray, &transformed_interval)?;
-
-        // t is in object space with normalized dir, scale back to world space
-        hit.t /= dir_length;
-
-        hit.point = mat4_transform_point(self.object_to_world, hit.point);
-        hit.normal = mat4_transform_dir(self.normal_matrix, &hit.normal).normalize();
-        Some(hit)
+        let local = self.transform.ray_to_object(ray, interval);
+        let hit = self.base.hit(&local.ray, &local.interval)?;
+        Some(self.transform.hit_to_world(hit, &local))
     }
 
     fn get_bounds(&self) -> &Bounds {
@@ -148,21 +118,13 @@ impl TryFrom<(&[Arc<HittableType>], Node)> for Instance {
             .mesh
             .ok_or_else(|| "GLTF node does not have a mesh".to_string())?;
 
+        let object_to_world = node.row_major_matrix();
         let translation = node.translation.map(Vec3::from);
         let rotation = node.rotation.map(|r| {
             let arr: [f64; 4] = r.try_into().unwrap();
             arr.map(|f| f as f32)
         });
         let scale = node.scale.map(Vec3::from);
-
-        let object_to_world = node.matrix.map(|matrix| {
-            [
-                [matrix[0], matrix[4], matrix[8], matrix[12]],
-                [matrix[1], matrix[5], matrix[9], matrix[13]],
-                [matrix[2], matrix[6], matrix[10], matrix[14]],
-                [matrix[3], matrix[7], matrix[11], matrix[15]],
-            ] as [[f64; 4]; 4]
-        });
 
         let base = meshes
             .get(mesh_index)
@@ -183,10 +145,8 @@ impl TryFrom<(&[Arc<HittableType>], Node)> for Instance {
 impl Instance {
     #[allow(dead_code)]
     fn recompute_bounds(&mut self) {
-        self.object_to_world = trs_matrix(self.translation, self.rotation, self.scale);
-        self.world_to_object = mat4_inverse(self.object_to_world);
-        self.normal_matrix = mat3_inverse_transpose(self.object_to_world);
-        self.bounds = transform_bounds_with_matrix(self.base.get_bounds(), self.object_to_world);
+        self.transform = Transform::new(trs_matrix(self.translation, self.rotation, self.scale));
+        self.bounds = self.transform.bounds_to_world(self.base.get_bounds());
     }
 }
 
@@ -219,9 +179,10 @@ mod tests {
             [0.0, 1.0, 0.0, 3.0],
             [0.0, 0.0, 0.0, 1.0],
         ];
-        for i in 0..4 {
-            for j in 0..4 {
-                assert!((instance.object_to_world[i][j] - expected[i][j]).abs() < 1e-6);
+        let actual = instance.transform.object_to_world();
+        for (actual_row, expected_row) in actual.iter().zip(&expected) {
+            for (a, e) in actual_row.iter().zip(expected_row) {
+                assert!((a - e).abs() < 1e-6);
             }
         }
     }

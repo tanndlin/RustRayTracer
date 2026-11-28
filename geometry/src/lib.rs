@@ -6,6 +6,7 @@ mod mesh;
 mod parent;
 mod sphere;
 mod subdivide;
+mod transform;
 mod transpose;
 mod tri;
 

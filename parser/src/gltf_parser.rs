@@ -229,14 +229,7 @@ fn parse_parent(node: &Node, gltf_data: &GltfData, instance_bases: &[Arc<Hittabl
         arr.map(|v| v as f32)
     });
 
-    let object_to_world = node.matrix.map(|matrix| {
-        [
-            [matrix[0], matrix[4], matrix[8], matrix[12]],
-            [matrix[1], matrix[5], matrix[9], matrix[13]],
-            [matrix[2], matrix[6], matrix[10], matrix[14]],
-            [matrix[3], matrix[7], matrix[11], matrix[15]],
-        ] as [[f64; 4]; 4]
-    });
+    let object_to_world = node.row_major_matrix();
 
     Parent::new(
         node.name.clone(),

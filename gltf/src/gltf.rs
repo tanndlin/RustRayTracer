@@ -212,6 +212,20 @@ pub struct Node {
     pub matrix: Option<[f64; 16]>,
 }
 
+impl Node {
+    /// The node's `matrix`, converted from glTF's column-major layout to row-major.
+    pub fn row_major_matrix(&self) -> Option<[[f64; 4]; 4]> {
+        self.matrix.map(|m| {
+            [
+                [m[0], m[4], m[8], m[12]],
+                [m[1], m[5], m[9], m[13]],
+                [m[2], m[6], m[10], m[14]],
+                [m[3], m[7], m[11], m[15]],
+            ]
+        })
+    }
+}
+
 #[derive(Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Sampler {
