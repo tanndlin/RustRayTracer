@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-const MAX_BOUNCES: u32 = 100;
+const MAX_BOUNCES: u32 = 10;
 const TILE_SIZE: u32 = 8;
 /// Valid hit distances for camera and bounce rays. The small minimum keeps a ray from
 /// re-hitting the surface it just left (shadow acne).
