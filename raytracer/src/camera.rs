@@ -3,6 +3,12 @@ use std::ops::Range;
 
 const MAX_BOUNCES: u32 = 100;
 const TILE_SIZE: u32 = 8;
+/// Valid hit distances for camera and bounce rays. The small minimum keeps a ray from
+/// re-hitting the surface it just left (shadow acne).
+const RAY_INTERVAL: Interval = Interval {
+    min: 0.000_01,
+    max: f32::INFINITY,
+};
 
 use geometry::{AABB, Hittable, HittableType};
 use material::{LambertianBase, Material, MaterialType};
@@ -190,13 +196,9 @@ impl Camera {
         if self.debug_aabb {
             const AABB_ALPHA: f32 = 0.50;
             const MAX_COUNT: f32 = 10.0;
-            let interval = Interval {
-                min: 0.00001,
-                max: f32::INFINITY,
-            };
 
             let debug_ray = Ray::new(self.look_from, ray_dir);
-            let count = objects.debug_hit_count(&debug_ray, &interval);
+            let count = objects.debug_hit_count(&debug_ray, &RAY_INTERVAL);
             if count > 0 {
                 let t = (count as f32 / MAX_COUNT).min(1.0);
                 // cyan (few nodes) → red (many nodes)
@@ -212,12 +214,7 @@ impl Camera {
         let mut depth = 0;
         let mut attenuation = Color::new(1.0, 1.0, 1.0);
         while depth < MAX_BOUNCES {
-            let interval = Interval {
-                min: 0.00001,
-                max: f32::INFINITY,
-            };
-
-            if let Some(hit) = objects.hit(&ray, &interval) {
+            if let Some(hit) = objects.hit(&ray, &RAY_INTERVAL) {
                 let material = match hit.material_index {
                     Some(mat_index) => &self.materials[mat_index],
                     None => &self.default_material,
