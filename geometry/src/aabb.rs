@@ -5,7 +5,7 @@ use crate::{
     hittable::{Hittable, HittableType},
 };
 
-const MIN_CHILDREN: usize = 8;
+const MAX_LEAF_SIZE: usize = 8;
 
 #[derive(Debug)]
 pub enum AABBType {
@@ -22,32 +22,32 @@ pub struct AABB {
 
 impl AABB {
     pub fn new(children: Vec<HittableType>) -> Self {
-        let bounds = Self::calc_bounds(&children);
+        let bounds = Bounds::from(children.as_slice());
 
         let num_children = children.len();
-        if num_children <= MIN_CHILDREN {
+        if num_children <= MAX_LEAF_SIZE {
             return AABB {
                 aabb_type: AABBType::Leaf(children),
                 bounds,
             };
         }
 
+        // Twice the centroid along the split axis; the factor of 2 doesn't affect ordering
         let longest_axis = bounds.longest_axis();
-
-        let mut sorted_tris = children;
-        sorted_tris.sort_by(|a, b| {
-            let ac = (a.get_bounds().min + a.get_bounds().max) * 0.5;
-            let bc = (b.get_bounds().min + b.get_bounds().max) * 0.5;
+        let centroid = |h: &HittableType| {
+            let Bounds { min, max } = h.get_bounds();
             match longest_axis {
-                Axis::X => ac.x.total_cmp(&bc.x),
-                Axis::Y => ac.y.total_cmp(&bc.y),
-                Axis::Z => ac.z.total_cmp(&bc.z),
+                Axis::X => min.x + max.x,
+                Axis::Y => min.y + max.y,
+                Axis::Z => min.z + max.z,
             }
-        });
+        };
 
+        // Median split: only the partition around `mid` matters, not a full sort
         let mid = num_children / 2;
-        let right_tris = sorted_tris.split_off(mid);
-        let left_tris = sorted_tris;
+        let mut left_tris = children;
+        left_tris.select_nth_unstable_by(mid, |a, b| centroid(a).total_cmp(&centroid(b)));
+        let right_tris = left_tris.split_off(mid);
 
         let left_aabb = AABB::new(left_tris);
         let right_aabb = AABB::new(right_tris);
@@ -58,19 +58,6 @@ impl AABB {
             )),
             bounds,
         }
-    }
-
-    fn calc_bounds(hittables: &[HittableType]) -> Bounds {
-        let mut bounds = Bounds {
-            min: Vec3::new(f32::INFINITY, f32::INFINITY, f32::INFINITY),
-            max: Vec3::new(f32::NEG_INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY),
-        };
-
-        for tri in hittables {
-            bounds.expand_to_contain(tri);
-        }
-
-        bounds
     }
 
     pub fn debug_hit_count(&self, ray: &Ray, interval: &Interval) -> u32 {
@@ -132,30 +119,7 @@ impl AABB {
 impl Hittable for AABB {
     fn hit(&self, ray: &Ray, interval: &Interval) -> Option<HitResult> {
         self.bounds.hit(ray, interval)?;
-
-        match &self.aabb_type {
-            AABBType::Recursive(c) => c.hit(ray, interval),
-            AABBType::Leaf(children) => {
-                let mut best_hit: Option<HitResult> = None;
-                let mut t_max = interval.max;
-
-                for child in children {
-                    if let Some(hit) = child.hit(
-                        ray,
-                        &Interval {
-                            min: interval.min,
-                            max: t_max,
-                        },
-                    ) && (best_hit.is_none() || hit.t < best_hit.as_ref().unwrap().t)
-                    {
-                        best_hit = Some(hit);
-                        t_max = best_hit.as_ref().unwrap().t;
-                    }
-                }
-
-                best_hit
-            }
-        }
+        self.hit_contents(ray, interval)
     }
 
     fn get_bounds(&self) -> &Bounds {
@@ -216,8 +180,27 @@ impl AABB {
                 min: Point::min(&c.left.bounds.min, &c.right.bounds.min),
                 max: Point::max(&c.left.bounds.max, &c.right.bounds.max),
             },
-            AABBType::Leaf(children) => Self::calc_bounds(children),
+            AABBType::Leaf(children) => Bounds::from(children.as_slice()),
         };
+    }
+
+    /// Intersects this node's contents, assuming the caller already tested its bounds.
+    fn hit_contents(&self, ray: &Ray, interval: &Interval) -> Option<HitResult> {
+        match &self.aabb_type {
+            AABBType::Recursive(c) => c.hit(ray, interval),
+            AABBType::Leaf(children) => {
+                // Shrinking t_max as hits are found means each accepted hit is the closest so far
+                let mut best_hit = None;
+                let mut t_max = interval.max;
+                for child in children {
+                    if let Some(hit) = child.hit(ray, &Interval::new(interval.min, t_max)) {
+                        t_max = hit.t;
+                        best_hit = Some(hit);
+                    }
+                }
+                best_hit
+            }
+        }
     }
 }
 
@@ -244,7 +227,9 @@ impl RecursiveAABB {
                     (&self.right, &self.left, lb)
                 };
 
-                if let Some(hit) = first.hit(ray, interval) {
+                // Both children's bounds were tested above, so skip straight to their contents.
+                // `second` is re-tested only when its box is narrowed by `first`'s hit.
+                if let Some(hit) = first.hit_contents(ray, interval) {
                     return Some(if hit.t < far_bounds.min {
                         hit
                     } else {
@@ -255,10 +240,10 @@ impl RecursiveAABB {
                     });
                 }
 
-                second.hit(ray, interval)
+                second.hit_contents(ray, interval)
             }
-            (Some(_), None) => self.left.hit(ray, interval),
-            (None, Some(_)) => self.right.hit(ray, interval),
+            (Some(_), None) => self.left.hit_contents(ray, interval),
+            (None, Some(_)) => self.right.hit_contents(ray, interval),
             (None, None) => None,
         }
     }
@@ -266,7 +251,7 @@ impl RecursiveAABB {
 
 #[cfg(test)]
 mod tests {
-    use util::Vec3;
+    use util::{Interval, Ray, Vec3};
 
     use super::{AABB, AABBType};
     use crate::{Bounds, Hittable, HittableType, Tri};
@@ -326,6 +311,68 @@ mod tests {
         assert_well_formed(&aabb);
         // A 45° turn about Z spreads the row across Y; the old code collapsed this.
         assert!(aabb.get_bounds().max.y - aabb.get_bounds().min.y > 20.0);
+    }
+
+    /// Deterministic xorshift so the test doesn't need an RNG dependency.
+    struct XorShift(u64);
+
+    impl XorShift {
+        #[allow(clippy::cast_precision_loss)]
+        fn next(&mut self) -> f32 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            (self.0 >> 40) as f32 / (1u64 << 24) as f32
+        }
+
+        fn vec(&mut self, scale: f32) -> Vec3 {
+            Vec3::new(
+                self.next() * scale,
+                self.next() * scale,
+                self.next() * scale,
+            )
+        }
+    }
+
+    #[test]
+    fn hit_matches_brute_force() {
+        let mut rng = XorShift(0x2545_F491_4F6C_DD1D);
+        // Scattered, overlapping triangles so the tree has several levels of overlapping boxes
+        let verts: Vec<[Vec3; 3]> = (0..300)
+            .map(|_| {
+                let c = rng.vec(20.0);
+                [c, c + rng.vec(3.0), c + rng.vec(3.0)]
+            })
+            .collect();
+        let make_tris = || {
+            verts
+                .iter()
+                .map(|&[a, b, c]| HittableType::Tri(Tri::new(a, b, c, None, None, None, None)))
+                .collect::<Vec<_>>()
+        };
+        let bvh = AABB::new(make_tris());
+        let all = make_tris();
+
+        let interval = Interval::new(1e-5, f32::INFINITY);
+        let mut hits = 0;
+        for _ in 0..5000 {
+            let origin = rng.vec(40.0) - Vec3::from(10.0);
+            let target = rng.vec(20.0);
+            let ray = Ray::new(origin, (target - origin).normalize());
+
+            let expected = all
+                .iter()
+                .filter_map(|tri| tri.hit(&ray, &interval))
+                .map(|hit| hit.t)
+                .min_by(f32::total_cmp);
+            let actual = bvh.hit(&ray, &interval).map(|hit| hit.t);
+            assert_eq!(actual, expected);
+            hits += usize::from(expected.is_some());
+        }
+        assert!(
+            hits > 500,
+            "only {hits} rays hit; the test isn't exercising much"
+        );
     }
 
     #[test]

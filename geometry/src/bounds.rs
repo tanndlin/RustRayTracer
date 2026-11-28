@@ -79,8 +79,8 @@ impl Bounds {
     }
 }
 
-impl From<&Vec<HittableType>> for Bounds {
-    fn from(objects: &Vec<HittableType>) -> Self {
+impl From<&[HittableType]> for Bounds {
+    fn from(objects: &[HittableType]) -> Self {
         let mut bounds = Bounds {
             min: Point::new(f32::INFINITY, f32::INFINITY, f32::INFINITY),
             max: Point::new(f32::NEG_INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY),
