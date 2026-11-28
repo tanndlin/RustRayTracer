@@ -1,4 +1,3 @@
-use std::f32::consts::PI;
 use std::ops::Range;
 
 const MAX_BOUNCES: u32 = 100;
@@ -61,7 +60,7 @@ impl Camera {
 
         let up = Vec3::new(0.0, 1.0, 0.0).normalize();
 
-        let theta = degrees_to_radians(fov);
+        let theta = f32::from(fov).to_radians();
         let h = f32::tan(theta / 2.0);
         let viewport_height = 2.0 * h;
         let viewport_width = viewport_height * image_width as f32 / image_height as f32;
@@ -241,8 +240,4 @@ impl Camera {
 
         Color::zero()
     }
-}
-
-fn degrees_to_radians(fov: u8) -> f32 {
-    f32::from(fov) / 180.0 * PI
 }
