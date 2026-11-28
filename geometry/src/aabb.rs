@@ -1,7 +1,4 @@
-use util::{
-    HitResult, Interval, Ray, Vec3,
-    quat::{from_axis_angle, quat_rotate},
-};
+use util::{HitResult, Interval, Point, Ray, Vec3};
 
 use crate::{
     bounds::{Axis, Bounds},
@@ -166,9 +163,6 @@ impl Hittable for AABB {
     }
 
     fn translate(&mut self, vec: &Vec3) {
-        self.bounds.min = self.bounds.min + *vec;
-        self.bounds.max = self.bounds.max + *vec;
-
         match &mut self.aabb_type {
             AABBType::Recursive(c) => {
                 c.left.translate(vec);
@@ -180,12 +174,10 @@ impl Hittable for AABB {
                 }
             }
         }
+        self.recompute_bounds();
     }
 
     fn scale(&mut self, vec: &Vec3) {
-        self.bounds.min = self.bounds.min * *vec;
-        self.bounds.max = self.bounds.max * *vec;
-
         match &mut self.aabb_type {
             AABBType::Recursive(c) => {
                 c.left.scale(vec);
@@ -197,13 +189,10 @@ impl Hittable for AABB {
                 }
             }
         }
+        self.recompute_bounds();
     }
 
     fn rotate(&mut self, axis: &Vec3, angle_rad: f32) {
-        let quat = from_axis_angle(*axis, angle_rad);
-        self.bounds.min = quat_rotate(quat, self.bounds.min);
-        self.bounds.max = quat_rotate(quat, self.bounds.max);
-
         match &mut self.aabb_type {
             AABBType::Recursive(c) => {
                 c.left.rotate(axis, angle_rad);
@@ -215,6 +204,20 @@ impl Hittable for AABB {
                 }
             }
         }
+        self.recompute_bounds();
+    }
+}
+
+impl AABB {
+    /// Rebuilds this node's bounds from its (already up to date) children.
+    fn recompute_bounds(&mut self) {
+        self.bounds = match &self.aabb_type {
+            AABBType::Recursive(c) => Bounds {
+                min: Point::min(&c.left.bounds.min, &c.right.bounds.min),
+                max: Point::max(&c.left.bounds.max, &c.right.bounds.max),
+            },
+            AABBType::Leaf(children) => Self::calc_bounds(children),
+        };
     }
 }
 
@@ -258,5 +261,85 @@ impl RecursiveAABB {
             (None, Some(_)) => self.right.hit(ray, interval),
             (None, None) => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use util::Vec3;
+
+    use super::{AABB, AABBType};
+    use crate::{Bounds, Hittable, HittableType, Tri};
+
+    /// A row of small triangles along X: enough to force a few levels of recursion.
+    fn row_of_tris() -> AABB {
+        let tris = (0..40_u8)
+            .map(|i| {
+                let x = f32::from(i);
+                HittableType::Tri(Tri::new(
+                    Vec3::new(x, 0.0, 0.0),
+                    Vec3::new(x + 1.0, 0.0, 0.0),
+                    Vec3::new(x, 1.0, 0.5),
+                    None,
+                    None,
+                    None,
+                    None,
+                ))
+            })
+            .collect();
+        AABB::new(tris)
+    }
+
+    fn contains(outer: &Bounds, inner: &Bounds) -> bool {
+        const EPS: f32 = 1e-4;
+        outer.min.x <= inner.min.x + EPS
+            && outer.min.y <= inner.min.y + EPS
+            && outer.min.z <= inner.min.z + EPS
+            && outer.max.x >= inner.max.x - EPS
+            && outer.max.y >= inner.max.y - EPS
+            && outer.max.z >= inner.max.z - EPS
+    }
+
+    /// Every node must contain each of its children, all the way down.
+    fn assert_well_formed(node: &AABB) {
+        let b = node.get_bounds();
+        assert!(b.min.x <= b.max.x && b.min.y <= b.max.y && b.min.z <= b.max.z);
+        match &node.aabb_type {
+            AABBType::Recursive(c) => {
+                assert!(contains(b, c.left.get_bounds()));
+                assert!(contains(b, c.right.get_bounds()));
+                assert_well_formed(&c.left);
+                assert_well_formed(&c.right);
+            }
+            AABBType::Leaf(children) => {
+                for child in children {
+                    assert!(contains(b, child.get_bounds()));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn bounds_survive_rotation() {
+        let mut aabb = row_of_tris();
+        aabb.rotate(&Vec3::new(0.0, 0.0, 1.0), 45.0_f32.to_radians());
+        assert_well_formed(&aabb);
+        // A 45° turn about Z spreads the row across Y; the old code collapsed this.
+        assert!(aabb.get_bounds().max.y - aabb.get_bounds().min.y > 20.0);
+    }
+
+    #[test]
+    fn bounds_survive_negative_scale() {
+        let mut aabb = row_of_tris();
+        aabb.scale(&Vec3::new(-2.0, 1.0, 1.0));
+        assert_well_formed(&aabb);
+    }
+
+    #[test]
+    fn bounds_survive_translation() {
+        let mut aabb = row_of_tris();
+        aabb.translate(&Vec3::new(100.0, -50.0, 3.0));
+        assert_well_formed(&aabb);
+        assert!(aabb.get_bounds().min.x > 99.0);
     }
 }

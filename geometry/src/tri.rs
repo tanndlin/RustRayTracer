@@ -192,6 +192,8 @@ impl Hittable for Tri {
         self.v0 = self.v0 + *vec;
         self.v1 = self.v1 + *vec;
         self.v2 = self.v2 + *vec;
+
+        self.recompute_derived();
     }
 
     fn scale(&mut self, s: &Vec3) {
