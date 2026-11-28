@@ -58,7 +58,7 @@ impl Camera {
 
         let image_height = (image_width as f32 / aspect_ratio) as u32;
 
-        let up = Vec3::new(0.0, 1.0, 0.0).normalize();
+        let up: Vec3 = Vec3::new(0.0, 1.0, 0.0);
 
         let theta = f32::from(fov).to_radians();
         let h = f32::tan(theta / 2.0);
