@@ -216,7 +216,7 @@ impl Camera {
             }
         }
 
-        attenuation
+        Color::zero()
     }
 }
 
