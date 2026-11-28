@@ -1,7 +1,7 @@
 #![allow(clippy::similar_names, clippy::many_single_char_names)]
 
 use util::{
-    HitResult, Interval, Normalized, Point, Ray, Vec3,
+    HitResult, Interval, Normalized, Point, Ray, Unnormalized, Vec3,
     quat::{self, quat_rotate},
 };
 
@@ -201,6 +201,22 @@ impl Hittable for Tri {
         self.v1 = self.v1 * *s;
         self.v2 = self.v2 * *s;
 
+        // Normals transform by the inverse transpose, which for a diagonal scale is 1/s
+        if let Some((n0, n1, n2)) = self.normals {
+            let scale_normal =
+                |n: Vec3<Normalized>| Vec3::new(n.x / s.x, n.y / s.y, n.z / s.z).normalize();
+            self.normals = Some((scale_normal(n0), scale_normal(n1), scale_normal(n2)));
+        }
+
+        // Tangents transform like edges. A mirroring scale flips the bitangent's handedness.
+        if let Some(tangents) = &mut self.tangents {
+            let handedness = if s.x * s.y * s.z < 0.0 { -1.0 } else { 1.0 };
+            for t in tangents {
+                let dir = Vec3::new(t[0] * s.x, t[1] * s.y, t[2] * s.z).normalize();
+                *t = [dir.x, dir.y, dir.z, t[3] * handedness];
+            }
+        }
+
         self.recompute_derived();
     }
 
@@ -209,6 +225,21 @@ impl Hittable for Tri {
         self.v0 = quat_rotate(quat, self.v0);
         self.v1 = quat_rotate(quat, self.v1);
         self.v2 = quat_rotate(quat, self.v2);
+
+        if let Some((n0, n1, n2)) = self.normals {
+            self.normals = Some((
+                quat_rotate(quat, n0).normalize(),
+                quat_rotate(quat, n1).normalize(),
+                quat_rotate(quat, n2).normalize(),
+            ));
+        }
+
+        if let Some(tangents) = &mut self.tangents {
+            for t in tangents {
+                let dir = quat_rotate(quat, Vec3::<Unnormalized>::new(t[0], t[1], t[2]));
+                *t = [dir.x, dir.y, dir.z, t[3]];
+            }
+        }
 
         self.recompute_derived();
     }

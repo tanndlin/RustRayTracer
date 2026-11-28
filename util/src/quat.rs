@@ -1,6 +1,6 @@
 use crate::vec3::Vec3;
 
-pub fn quat_rotate(q: [f32; 4], v: Vec3) -> Vec3 {
+pub fn quat_rotate<S: Copy>(q: [f32; 4], v: Vec3<S>) -> Vec3 {
     let [qx, qy, qz, qw] = q;
     // sandwich product: q * v * q^-1
     let ix = qw * v.x + qy * v.z - qz * v.y;
