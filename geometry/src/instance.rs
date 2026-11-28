@@ -89,9 +89,7 @@ impl Hittable for Instance {
             max: interval.max * dir_length,
         };
 
-        let mut hit = self
-            .base
-            .hit(&transformed_ray, &transformed_interval)?;
+        let mut hit = self.base.hit(&transformed_ray, &transformed_interval)?;
 
         // t is in object space with normalized dir, scale back to world space
         hit.t /= dir_length;
