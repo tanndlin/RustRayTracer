@@ -137,9 +137,23 @@ impl Hittable for Parent {
     }
 
     fn debug_hit_count(&self, ray: &util::Ray, interval: &util::Interval) -> u32 {
+        if self.get_bounds().hit(ray, interval).is_none() {
+            return 0;
+        }
+
+        // Children live in parent-local space, so transform the ray the same way `hit` does.
+        let origin = mat4_transform_point(self.world_to_object, ray.origin);
+        let dir_transformed = mat4_transform_dir(self.world_to_object, &ray.dir);
+        let dir_length = dir_transformed.length();
+        let transformed_ray = Ray::new(origin, dir_transformed.normalize());
+        let transformed_interval = Interval {
+            min: interval.min * dir_length,
+            max: interval.max * dir_length,
+        };
+
         self.children
             .iter()
-            .map(|child| child.debug_hit_count(ray, interval))
+            .map(|child| child.debug_hit_count(&transformed_ray, &transformed_interval))
             .sum()
     }
 }

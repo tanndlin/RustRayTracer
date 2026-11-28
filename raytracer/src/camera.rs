@@ -189,7 +189,7 @@ impl Camera {
 
         if self.debug_aabb {
             const AABB_ALPHA: f32 = 0.50;
-            const MAX_COUNT: f32 = 1000.0;
+            const MAX_COUNT: f32 = 10.0;
             let interval = Interval {
                 min: 0.00001,
                 max: f32::INFINITY,
