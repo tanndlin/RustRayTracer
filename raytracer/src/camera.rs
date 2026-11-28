@@ -106,8 +106,7 @@ impl Camera {
         // Create top-level node with BVH
         let aabb = AABB::new(objects);
 
-        let num_tiles =
-            (self.total_pixels as f32 / TILE_SIZE as f32 / TILE_SIZE as f32).ceil() as u32;
+        let num_tiles = self.total_pixels.div_ceil(TILE_SIZE * TILE_SIZE);
         self.collect_tiles(num_tiles, &aabb)
             .into_iter()
             .flatten()
