@@ -179,7 +179,6 @@ impl Camera {
         let pixel_center =
             self.pixel00_loc + self.pixel_delta_u * i as f32 + self.pixel_delta_v * j as f32;
 
-        let ray_dir = (pixel_center - self.look_from).normalize();
         let mut color = Color::zero();
         for _ in 0..self.samples_per_pixel {
             let (dx, dy) = THREAD_RNG.with(|rng| {
@@ -196,7 +195,7 @@ impl Camera {
             const AABB_ALPHA: f32 = 0.50;
             const MAX_COUNT: f32 = 10.0;
 
-            let debug_ray = Ray::new(self.look_from, ray_dir);
+            let debug_ray = Ray::new(self.look_from, (pixel_center - self.look_from).normalize());
             let count = objects.debug_hit_count(&debug_ray, &RAY_INTERVAL);
             if count > 0 {
                 let t = (count as f32 / MAX_COUNT).min(1.0);
