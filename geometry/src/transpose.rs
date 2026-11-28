@@ -64,6 +64,65 @@ pub fn trs_matrix(
     m
 }
 
+/// Splits a TRS matrix (as built by [`trs_matrix`]) back into
+/// translation, rotation quaternion and scale
+pub fn decompose_trs(m: [[f64; 4]; 4]) -> (Vec3, [f32; 4], Vec3) {
+    let translation = Vec3::new(m[0][3] as f32, m[1][3] as f32, m[2][3] as f32);
+
+    // The upper 3x3 is R * S, so each column j is column j of R scaled by s_j.
+    let column_length =
+        |j: usize| (m[0][j] * m[0][j] + m[1][j] * m[1][j] + m[2][j] * m[2][j]).sqrt();
+    let mut scale = [column_length(0), column_length(1), column_length(2)];
+
+    // A mirroring matrix can't be represented by a rotation; fold the flip into the scale.
+    let det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
+        - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+        + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+    if det < 0.0 {
+        scale[0] = -scale[0];
+    }
+
+    let r = |i: usize, j: usize| m[i][j] / scale[j];
+    let trace = r(0, 0) + r(1, 1) + r(2, 2);
+    let (x, y, z, w) = if trace > 0.0 {
+        let s = (trace + 1.0).sqrt() * 2.0;
+        (
+            (r(2, 1) - r(1, 2)) / s,
+            (r(0, 2) - r(2, 0)) / s,
+            (r(1, 0) - r(0, 1)) / s,
+            0.25 * s,
+        )
+    } else if r(0, 0) > r(1, 1) && r(0, 0) > r(2, 2) {
+        let s = (1.0 + r(0, 0) - r(1, 1) - r(2, 2)).sqrt() * 2.0;
+        (
+            0.25 * s,
+            (r(0, 1) + r(1, 0)) / s,
+            (r(0, 2) + r(2, 0)) / s,
+            (r(2, 1) - r(1, 2)) / s,
+        )
+    } else if r(1, 1) > r(2, 2) {
+        let s = (1.0 + r(1, 1) - r(0, 0) - r(2, 2)).sqrt() * 2.0;
+        (
+            (r(0, 1) + r(1, 0)) / s,
+            0.25 * s,
+            (r(1, 2) + r(2, 1)) / s,
+            (r(0, 2) - r(2, 0)) / s,
+        )
+    } else {
+        let s = (1.0 + r(2, 2) - r(0, 0) - r(1, 1)).sqrt() * 2.0;
+        (
+            (r(0, 2) + r(2, 0)) / s,
+            (r(1, 2) + r(2, 1)) / s,
+            0.25 * s,
+            (r(1, 0) - r(0, 1)) / s,
+        )
+    };
+
+    let rotation = [x as f32, y as f32, z as f32, w as f32];
+    let scale = Vec3::new(scale[0] as f32, scale[1] as f32, scale[2] as f32);
+    (translation, rotation, scale)
+}
+
 pub fn mat3_inverse_transpose(m: [[f64; 4]; 4]) -> [[f64; 4]; 4] {
     // Extract upper 3x3, compute inverse transpose
     let a = m[0][0];
@@ -194,4 +253,32 @@ pub fn transform_bounds_with_matrix(bounds: &Bounds, m: [[f64; 4]; 4]) -> Bounds
         .reduce(|u: util::Vec3, v: util::Vec3| Point::max(&u, &v))
         .unwrap();
     Bounds { min, max }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn assert_mat_close(a: [[f64; 4]; 4], b: [[f64; 4]; 4]) {
+        for i in 0..4 {
+            for j in 0..4 {
+                assert!((a[i][j] - b[i][j]).abs() < 1e-5, "{a:?} != {b:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn decompose_round_trips_trs() {
+        let axis = Vec3::new(1.0, 2.0, 3.0).normalize();
+        let axis = Vec3::new(axis.x, axis.y, axis.z);
+        // Cover each branch of the quaternion extraction, including a 180° turn (trace < 0).
+        for angle in [0.0_f32, 0.7, 2.0, std::f32::consts::PI] {
+            for scale in [Vec3::new(2.0, 3.0, 0.5), Vec3::new(-2.0, 3.0, 0.5)] {
+                let rot = util::quat::from_axis_angle(axis, angle);
+                let m = trs_matrix(Some(Vec3::new(4.0, -5.0, 6.0)), Some(rot), scale);
+                let (t, r, s) = decompose_trs(m);
+                assert_mat_close(trs_matrix(Some(t), Some(r), s), m);
+            }
+        }
+    }
 }

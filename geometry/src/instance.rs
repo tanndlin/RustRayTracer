@@ -10,8 +10,8 @@ use crate::{
     bounds::Bounds,
     hittable::{Hittable, HittableType},
     transpose::{
-        mat3_inverse_transpose, mat4_inverse, mat4_transform_dir, mat4_transform_point,
-        transform_bounds_with_matrix, trs_matrix,
+        decompose_trs, mat3_inverse_transpose, mat4_inverse, mat4_transform_dir,
+        mat4_transform_point, transform_bounds_with_matrix, trs_matrix,
     },
 };
 
@@ -38,10 +38,21 @@ impl Instance {
         scale: Option<Vec3>,
         object_to_world: Option<[[f64; 4]; 4]>,
     ) -> Self {
-        let scale = scale.unwrap_or(Vec3::from(1.0));
-
-        let object_to_world =
-            object_to_world.unwrap_or_else(|| trs_matrix(translation, rotation, scale));
+        // Store the transform as TRS even when given a matrix, so translate/scale/rotate
+        // (which rebuild the matrix from TRS) don't discard it.
+        let (translation, rotation, scale, object_to_world) = if let Some(matrix) = object_to_world
+        {
+            let (t, r, s) = decompose_trs(matrix);
+            (Some(t), Some(r), s, matrix)
+        } else {
+            let scale = scale.unwrap_or(Vec3::from(1.0));
+            (
+                translation,
+                rotation,
+                scale,
+                trs_matrix(translation, rotation, scale),
+            )
+        };
         let world_to_object = mat4_inverse(object_to_world);
         let normal_matrix = mat3_inverse_transpose(object_to_world);
 
@@ -176,5 +187,42 @@ impl Instance {
         self.world_to_object = mat4_inverse(self.object_to_world);
         self.normal_matrix = mat3_inverse_transpose(self.object_to_world);
         self.bounds = transform_bounds_with_matrix(self.base.get_bounds(), self.object_to_world);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Sphere;
+
+    #[test]
+    fn transforming_matrix_instance_keeps_matrix() {
+        // 90° about X (the usual glTF Y-up fix) plus a translation, column-major like glTF.
+        let matrix = [
+            [1.0, 0.0, 0.0, 1.0],
+            [0.0, 0.0, -1.0, 2.0],
+            [0.0, 1.0, 0.0, 3.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ];
+        let base = Arc::new(HittableType::Sphere(Sphere::new(
+            Vec3::from(0.0),
+            1.0,
+            None,
+        )));
+        let mut instance = Instance::new(String::new(), base, None, None, None, Some(matrix));
+
+        instance.translate(&Vec3::new(10.0, 0.0, 0.0));
+
+        let expected = [
+            [1.0, 0.0, 0.0, 11.0],
+            [0.0, 0.0, -1.0, 2.0],
+            [0.0, 1.0, 0.0, 3.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ];
+        for i in 0..4 {
+            for j in 0..4 {
+                assert!((instance.object_to_world[i][j] - expected[i][j]).abs() < 1e-6);
+            }
+        }
     }
 }
