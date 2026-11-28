@@ -1,7 +1,8 @@
 use std::f32::consts::PI;
+use std::ops::Range;
 
 const MAX_BOUNCES: u32 = 100;
-const TILE_SIZE: u32 = 16;
+const TILE_SIZE: u32 = 8;
 
 use geometry::{AABB, Hittable, HittableType};
 use material::{LambertianBase, Material, MaterialType};
@@ -106,11 +107,32 @@ impl Camera {
         // Create top-level node with BVH
         let aabb = AABB::new(objects);
 
-        let num_tiles = self.total_pixels.div_ceil(TILE_SIZE * TILE_SIZE);
-        self.collect_tiles(num_tiles, &aabb)
-            .into_iter()
-            .flatten()
-            .collect()
+        let num_tiles =
+            self.image_width.div_ceil(TILE_SIZE) * self.image_height.div_ceil(TILE_SIZE);
+        let tiles = self.collect_tiles(num_tiles, &aabb);
+
+        // Scatter each tile's rows into their place in the row-major framebuffer.
+        let mut framebuffer = vec![Color::zero(); self.total_pixels as usize];
+        for (tile_index, tile) in (0..num_tiles).zip(tiles) {
+            let (xs, ys) = self.tile_bounds(tile_index);
+            let tile_width = xs.len();
+            for (y, row) in ys.zip(tile.chunks_exact(tile_width)) {
+                let start = (y * self.image_width + xs.start) as usize;
+                framebuffer[start..start + tile_width].copy_from_slice(row);
+            }
+        }
+        framebuffer
+    }
+
+    /// Tiles are numbered row-major across the tile grid.
+    fn tile_bounds(&self, tile_index: u32) -> (Range<u32>, Range<u32>) {
+        let tiles_x = self.image_width.div_ceil(TILE_SIZE);
+        let x0 = (tile_index % tiles_x) * TILE_SIZE;
+        let y0 = (tile_index / tiles_x) * TILE_SIZE;
+        (
+            x0..(x0 + TILE_SIZE).min(self.image_width),
+            y0..(y0 + TILE_SIZE).min(self.image_height),
+        )
     }
 
     #[cfg(feature = "multithreading")]
@@ -120,6 +142,9 @@ impl Camera {
 
         (0..num_tiles)
             .into_par_iter()
+            // Expensive tiles cluster together, and without this rayon hands a run
+            // of adjacent ones to a single thread
+            .with_max_len(1)
             .progress_with(make_progress_bar(u64::from(num_tiles)))
             .map(|tile_index| self.render_tile(tile_index, objects))
             .collect()
@@ -135,50 +160,52 @@ impl Camera {
     }
 
     fn render_tile(&self, tile_index: u32, objects: &AABB) -> Vec<Vec3> {
-        let mut tile_buffer = vec![];
-        let start_pixel = tile_index * TILE_SIZE * TILE_SIZE;
-        let end_pixel = ((tile_index + 1) * TILE_SIZE * TILE_SIZE).min(self.total_pixels);
-        for pixel_index in start_pixel..end_pixel {
-            let i = pixel_index % self.image_width;
-            let j = pixel_index / self.image_width;
-
-            let pixel_center =
-                self.pixel00_loc + self.pixel_delta_u * i as f32 + self.pixel_delta_v * j as f32;
-
-            let ray_dir = (pixel_center - self.look_from).normalize();
-            let mut color = Color::zero();
-            for _ in 0..self.samples_per_pixel {
-                let (dx, dy) = THREAD_RNG.with(|rng| {
-                    let mut rng = rng.borrow_mut();
-                    (rng.random::<f32>() - 0.5, rng.random::<f32>() - 0.5)
-                });
-                let sample_point = pixel_center + self.pixel_delta_u * dx + self.pixel_delta_v * dy;
-                let ray = Ray::new(self.look_from, (sample_point - self.look_from).normalize());
-                color = color + self.ray_color(ray, objects);
+        let (xs, ys) = self.tile_bounds(tile_index);
+        let mut tile_buffer = Vec::with_capacity(xs.len() * ys.len());
+        for j in ys {
+            for i in xs.clone() {
+                tile_buffer.push(self.render_pixel(i, j, objects));
             }
-            let mut color = color / self.samples_per_pixel as f32;
-
-            if self.debug_aabb {
-                const AABB_ALPHA: f32 = 0.50;
-                const MAX_COUNT: f32 = 1000.0;
-                let interval = Interval {
-                    min: 0.00001,
-                    max: f32::INFINITY,
-                };
-
-                let debug_ray = Ray::new(self.look_from, ray_dir);
-                let count = objects.debug_hit_count(&debug_ray, &interval);
-                if count > 0 {
-                    let t = (count as f32 / MAX_COUNT).min(1.0);
-                    // cyan (few nodes) → red (many nodes)
-                    let aabb_color = Color::new(t, 1.0 - t, 1.0 - t);
-                    color = color * (1.0 - AABB_ALPHA) + aabb_color * AABB_ALPHA;
-                }
-            }
-
-            tile_buffer.push(color);
         }
         tile_buffer
+    }
+
+    fn render_pixel(&self, i: u32, j: u32, objects: &AABB) -> Color {
+        let pixel_center =
+            self.pixel00_loc + self.pixel_delta_u * i as f32 + self.pixel_delta_v * j as f32;
+
+        let ray_dir = (pixel_center - self.look_from).normalize();
+        let mut color = Color::zero();
+        for _ in 0..self.samples_per_pixel {
+            let (dx, dy) = THREAD_RNG.with(|rng| {
+                let mut rng = rng.borrow_mut();
+                (rng.random::<f32>() - 0.5, rng.random::<f32>() - 0.5)
+            });
+            let sample_point = pixel_center + self.pixel_delta_u * dx + self.pixel_delta_v * dy;
+            let ray = Ray::new(self.look_from, (sample_point - self.look_from).normalize());
+            color = color + self.ray_color(ray, objects);
+        }
+        let mut color = color / self.samples_per_pixel as f32;
+
+        if self.debug_aabb {
+            const AABB_ALPHA: f32 = 0.50;
+            const MAX_COUNT: f32 = 1000.0;
+            let interval = Interval {
+                min: 0.00001,
+                max: f32::INFINITY,
+            };
+
+            let debug_ray = Ray::new(self.look_from, ray_dir);
+            let count = objects.debug_hit_count(&debug_ray, &interval);
+            if count > 0 {
+                let t = (count as f32 / MAX_COUNT).min(1.0);
+                // cyan (few nodes) → red (many nodes)
+                let aabb_color = Color::new(t, 1.0 - t, 1.0 - t);
+                color = color * (1.0 - AABB_ALPHA) + aabb_color * AABB_ALPHA;
+            }
+        }
+
+        color
     }
 
     fn ray_color(&self, mut ray: Ray, objects: &AABB) -> Vec3<Unnormalized> {
